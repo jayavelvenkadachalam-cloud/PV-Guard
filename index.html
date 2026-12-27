@@ -1,0 +1,362 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PV-Guard — Solar PV Fault Detection</title>
+    <style>
+        :root {
+            --primary: #0f172a;
+            --secondary: #3b82f6;
+            --accent: #10b981;
+            --danger: #ef4444;
+            --bg: #f8fafc;
+            --card-bg: #ffffff;
+            --text: #1e293b;
+            --text-muted: #64748b;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+        }
+
+        body {
+            background-color: var(--bg);
+            color: var(--text);
+            line-height: 1.6;
+            padding: 20px;
+        }
+
+        .container {
+            max-width: 1000px;
+            margin: 0 auto;
+        }
+
+        header {
+            text-align: center;
+            margin-bottom: 40px;
+            padding: 20px 0;
+        }
+
+        header h1 {
+            font-size: 2.5rem;
+            color: var(--primary);
+            margin-bottom: 10px;
+        }
+
+        header p {
+            color: var(--text-muted);
+            max-width: 600px;
+            margin: 0 auto;
+            font-size: 1.1rem;
+        }
+
+        .grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 30px;
+        }
+
+        @media (max-width: 768px) {
+            .grid {
+                grid-template-columns: 1fr;
+            }
+        }
+
+        .card {
+            background: var(--card-bg);
+            padding: 30px;
+            border-radius: 12px;
+            box-shadow: 0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1);
+        }
+
+        .card h2 {
+            margin-bottom: 20px;
+            color: var(--primary);
+            border-bottom: 2px solid #f1f5f9;
+            padding-bottom: 10px;
+            font-size: 1.4rem;
+        }
+
+        .form-group {
+            margin-bottom: 20px;
+        }
+
+        .form-group label {
+            display: block;
+            margin-bottom: 8px;
+            font-weight: 600;
+            font-size: 0.9rem;
+            color: var(--text);
+        }
+
+        .form-group input {
+            width: 100%;
+            padding: 12px;
+            border: 1px solid #cbd5e1;
+            border-radius: 6px;
+            font-size: 1rem;
+            transition: border-color 0.2s;
+        }
+
+        .form-group input:focus {
+            outline: none;
+            border-color: var(--secondary);
+        }
+
+        .btn {
+            display: inline-block;
+            width: 100%;
+            padding: 14px;
+            background-color: var(--secondary);
+            color: white;
+            border: none;
+            border-radius: 6px;
+            font-weight: bold;
+            font-size: 1.1rem;
+            cursor: pointer;
+            transition: background-color 0.2s;
+        }
+
+        .btn:hover {
+            background-color: #2563eb;
+        }
+
+        .loader {
+            display: none;
+            text-align: center;
+            margin: 20px 0;
+        }
+
+        .spinner {
+            width: 40px;
+            height: 40px;
+            border: 4px solid #f3f3f3;
+            border-top: 4px solid var(--secondary);
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+            margin: 0 auto;
+        }
+
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+
+        .error {
+            display: none;
+            background-color: #fee2e2;
+            border: 1px solid #fca5a5;
+            color: #b91c1c;
+            padding: 15px;
+            border-radius: 6px;
+            margin-bottom: 20px;
+            font-weight: 500;
+        }
+
+        .results-box {
+            display: none;
+        }
+
+        .prediction-badge {
+            display: inline-block;
+            padding: 8px 16px;
+            border-radius: 20px;
+            font-weight: bold;
+            margin-bottom: 20px;
+            font-size: 1.2rem;
+            text-transform: uppercase;
+        }
+
+        .badge-normal { background-color: #d1fae5; color: #065f46; }
+        .badge-fault { background-color: #fee2e2; color: #991b1b; }
+
+        .confidence-val {
+            font-size: 2rem;
+            font-weight: 800;
+            color: var(--primary);
+            margin-bottom: 10px;
+        }
+
+        .prob-bar-container {
+            margin-bottom: 15px;
+        }
+
+        .prob-bar-labels {
+            display: flex;
+            justify-content: space-between;
+            font-weight: 600;
+            font-size: 0.85rem;
+            margin-bottom: 4px;
+        }
+
+        .prob-bar-bg {
+            background-color: #e2e8f0;
+            height: 12px;
+            border-radius: 6px;
+            overflow: hidden;
+        }
+
+        .prob-bar-fill {
+            background-color: var(--secondary);
+            height: 100%;
+            width: 0%;
+            transition: width 0.5s ease-out;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>PV-Guard</h1>
+            <p>PV-Guard uses machine learning to detect abnormal conditions in solar photovoltaic systems using electrical and environmental measurements.</p>
+        </header>
+
+        <div class="grid">
+            <div class="card">
+                <h2>System Inputs</h2>
+                <form id="pv-form">
+                    <div class="form-group">
+                        <label for="current_A">Current (A)</label>
+                        <input type="number" id="current_A" step="any" required value="10.5">
+                    </div>
+                    <div class="form-group">
+                        <label for="voltage_V">Voltage (V)</label>
+                        <input type="number" id="voltage_V" step="any" required value="230.0">
+                    </div>
+                    <div class="form-group">
+                        <label for="power_W">Power (W)</label>
+                        <input type="number" id="power_W" step="any" required value="2415.0">
+                    </div>
+                    <div class="form-group">
+                        <label for="irradiance">Irradiance (W/m²)</label>
+                        <input type="number" id="irradiance" step="any" required value="850.0">
+                    </div>
+                    <div class="form-group">
+                        <label for="panel_temp_C">Panel Temperature (°C)</label>
+                        <input type="number" id="panel_temp_C" step="any" required value="35.0">
+                    </div>
+                    <button type="submit" class="btn">Analyze PV System</button>
+                </form>
+            </div>
+
+            <div class="card">
+                <h2>Diagnostics Output</h2>
+                
+                <div id="error-box" class="error"></div>
+
+                <div id="loader-box" class="loader">
+                    <div class="spinner"></div>
+                    <p style="margin-top: 10px; font-weight: 500;">Running Diagnostics...</p>
+                </div>
+
+                <div id="placeholder-text" style="text-align: center; color: var(--text-muted); padding: 40px 0;">
+                    Enter system values and click "Analyze PV System" to run diagnostics.
+                </div>
+
+                <div id="results-box" class="results-box">
+                    <div id="pred-badge" class="prediction-badge">NORMAL</div>
+                    
+                    <div>
+                        <p style="font-size: 0.9rem; color: var(--text-muted); font-weight: 600;">CONFIDENCE LEVEL</p>
+                        <div class="confidence-val" id="confidence-text">0.0%</div>
+                    </div>
+
+                    <h3 style="margin: 30px 0 15px 0; font-size: 1.1rem;">Probability Distribution</h3>
+                    
+                    <div id="probabilities-list"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // 16. API URL Configuration
+        const API_URL = "https://8000-gpu-t4-s-ft-usc1b1-42dzdgcy7lcn-b.us-central1.prod.r.colab.dev/predict";
+
+        document.getElementById('pv-form').addEventListener('submit', async function(e) {
+            e.preventDefault();
+            
+            const errorBox = document.getElementById('error-box');
+            const loaderBox = document.getElementById('loader-box');
+            const resultsBox = document.getElementById('results-box');
+            const placeholder = document.getElementById('placeholder-text');
+
+            // Reset UI states
+            errorBox.style.display = 'none';
+            resultsBox.style.display = 'none';
+            placeholder.style.display = 'none';
+            loaderBox.style.display = 'block';
+
+            // Retrieve Input Values
+            const payload = {
+                current_A: parseFloat(document.getElementById('current_A').value),
+                voltage_V: parseFloat(document.getElementById('voltage_V').value),
+                power_W: parseFloat(document.getElementById('power_W').value),
+                irradiance: parseFloat(document.getElementById('irradiance').value),
+                panel_temp_C: parseFloat(document.getElementById('panel_temp_C').value)
+            };
+
+            try {
+                const response = await fetch(API_URL, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify(payload)
+                });
+
+                if (!response.ok) {
+                    throw new Error(`HTTP Error! Status: ${response.status}`);
+                }
+
+                const data = await response.json();
+                
+                // Render prediction and confidence
+                const predBadge = document.getElementById('pred-badge');
+                predBadge.innerText = data.prediction;
+                
+                if (data.prediction.toLowerCase() === 'normal') {
+                    predBadge.className = 'prediction-badge badge-normal';
+                } else {
+                    predBadge.className = 'prediction-badge badge-fault';
+                }
+
+                document.getElementById('confidence-text').innerText = `${(data.confidence * 100).toFixed(1)}%`;
+
+                // Render Probability distributions
+                const probList = document.getElementById('probabilities-list');
+                probList.innerHTML = '';
+
+                // Support target classes mapped dynamically
+                Object.entries(data.probabilities).forEach(([cls, prob]) => {
+                    const percent = (prob * 100).toFixed(1);
+                    const barHtml = `
+                        <div class="prob-bar-container">
+                            <div class="prob-bar-labels">
+                                <span>${cls}</span>
+                                <span>${percent}%</span>
+                            </div>
+                            <div class="prob-bar-bg">
+                                <div class="prob-bar-fill" style="width: ${percent}%"></div>
+                            </div>
+                        </div>
+                    `;
+                    probList.insertAdjacentHTML('beforeend', barHtml);
+                });
+
+                resultsBox.style.display = 'block';
+            } catch (err) {
+                errorBox.innerText = `Could not connect to API server at ${API_URL}. Please ensure the backend is active and the URL is configured correctly.`;
+                errorBox.style.display = 'block';
+                placeholder.style.display = 'block';
+            } finally {
+                loaderBox.style.display = 'none';
+            }
+        });
+    </script>
+</body>
+</html>
